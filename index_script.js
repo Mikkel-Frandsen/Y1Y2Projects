@@ -6,7 +6,8 @@ const initialMessage = document.getElementById('initial-message');
 
 let commandHistory = [];
 let currentCommandIndex = -1;
-let projectsList = ['flowfields', 'fractal'];
+let projectsList = ['flowfields', 'fractal', 'minesweeper', 'tictactoe'];
+const projectPaths = { minesweeper: 'Sudoku/sudoku.html' };
 
 // Ensure projects are loaded before any command handling
 window.addEventListener('load', async () => {
@@ -39,6 +40,7 @@ greet     - Display a greeting message
 date      - Show current date and time
 projects  - Displays a list of current projects
 clear     - Clears the terminal output but keeps the welcome message
+exit      - Back to the main site
     `;
 }
 
@@ -62,6 +64,14 @@ ${date}
             case 'projects':
                 resolve(fetchProjects());
                 break;
+            case 'tictactoe':
+                startTicTacToe();
+                resolve('');
+                break;
+            case 'exit':
+                window.location.href = '../';
+                resolve('');
+                break;
             case 'clear':
                 clearTerminal();
                 resolve('');
@@ -71,7 +81,8 @@ ${date}
                     const matchedProject = projectsList.find(
                         project => project.toLowerCase() === command.toLowerCase());
                     //Note that if run locally, this should be '/Portfolio/', however for GitHub Pages, it should be 'Portfolio/'
-                    window.location.href = `/Portfolio/Projects/${matchedProject.toLowerCase()}/${matchedProject.toLowerCase()}.html`;
+                    const name = matchedProject.toLowerCase();
+                    window.location.href = `Projects/${projectPaths[name] || `${name}/${name}.html`}`;
                 } else {
                     resolve(`
 Unknown command: ${command}
@@ -102,6 +113,9 @@ ${projectsList.map(project => `    ${project}`).join('\n')}
 }
 
 inputElement.addEventListener('keydown', function(event) {
+    if (ttt && tttKey(event)) {
+        return;
+    }
     if (event.key === 'Enter') {
         const command = inputElement.value.trim();
 
@@ -139,3 +153,87 @@ terminalElement.addEventListener('click', function() {
 
 inputElement.focus();
 scrollToBottom(); // Ensure the container is scrolled to the bottom on load
+
+// ---- Tic-tac-toe, ported from Projects/Terminal_Games/draw.py ----
+// Arrow keys move, Enter places a mark, R restarts, Esc quits.
+let ttt = null;
+
+function startTicTacToe() {
+    ttt = { board: Array.from({length: 3}, () => Array(3).fill('  -  ')),
+            pos: [0, 0], players: ['  X  ', '  O  '], running: true, msg: '' };
+    ttt.node = document.createElement('pre');
+    ttt.node.className = 'ttt';
+    outputContainer.appendChild(ttt.node);
+    inputElement.value = '';
+    tttDraw();
+}
+
+function tttWinner(b) {
+    const lines = [];
+    for (let i = 0; i < 3; i++) {
+        lines.push([[i, 0], [i, 1], [i, 2]], [[0, i], [1, i], [2, i]]);
+    }
+    lines.push([[0, 0], [1, 1], [2, 2]], [[0, 2], [1, 1], [2, 0]]);
+    for (const l of lines) {
+        const [a, c, d] = l.map(([r, k]) => b[r][k]);
+        if (a !== '  -  ' && a === c && a === d) return l;
+    }
+    return b.every(r => r.every(c => c !== '  -  ')) ? 'Tie' : null;
+}
+
+function tttDraw(win = []) {
+    let out = '';
+    for (let r = 0; r < 3; r++) {
+        let top = '', mid = '', bot = '';
+        for (let c = 0; c < 3; c++) {
+            let cell = ttt.board[r][c];
+            if (win.some(([a, b]) => a === r && b === c)) cell = `<span class="ttt-win">${cell}</span>`;
+            else if (ttt.running && ttt.pos[0] === r && ttt.pos[1] === c) {
+                cell = `<span class="ttt-cur">${cell === '  -  ' ? ttt.players[0] : cell}</span>`;
+            }
+            top += '|¯¯¯¯¯|'; mid += '|' + cell + '|'; bot += '|_____|';
+        }
+        out += top + '\n' + mid + '\n' + bot + '\n';
+    }
+    out += '\n' + (ttt.msg || `Turn: ${ttt.players[0].trim()}   (arrows move, Enter places, R restarts, Esc quits)`);
+    ttt.node.innerHTML = out;
+    scrollToBottom();
+}
+
+function tttKey(e) {
+    e.preventDefault();
+    const k = e.key;
+    if (k === 'Escape') {
+        ttt.node.remove();
+        ttt = null;
+        displayMessage('Thanks for playing!');
+        return true;
+    }
+    if (k === 'r' || k === 'R') {
+        ttt.node.remove();
+        startTicTacToe();
+        return true;
+    }
+    if (!ttt.running) return true;
+    const moves = {ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1]};
+    if (moves[k]) {
+        const r = ttt.pos[0] + moves[k][0], c = ttt.pos[1] + moves[k][1];
+        if (r >= 0 && r < 3 && c >= 0 && c < 3) ttt.pos = [r, c];
+        tttDraw();
+    } else if (k === 'Enter') {
+        const [r, c] = ttt.pos;
+        if (ttt.board[r][c] === '  -  ') {
+            ttt.board[r][c] = ttt.players[0];
+            ttt.players.reverse();
+            const w = tttWinner(ttt.board);
+            if (w) {
+                ttt.running = false;
+                ttt.msg = (w === 'Tie' ? 'There is a tie.' : `Winner is: ${ttt.players[1].trim()}`) + '  Press R to restart or Esc to exit.';
+                tttDraw(w === 'Tie' ? [] : w);
+                return true;
+            }
+        }
+        tttDraw();
+    }
+    return true;
+}
